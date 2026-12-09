@@ -13,6 +13,9 @@ Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how 
 ### Fixed
 - Imports are preserved instead of being removed during formatting.
 - Strings and comments are tokenized before whitespace and brace formatting.
+- Existing multiline SOQL queries keep their line breaks and nested indentation.
+- Class methods remain separated by a blank line and use four-space indentation.
+- Enhanced `for` loop colons are spaced without changing SOQL bind variables.
 - The success notification now appears only after an edit has been applied.
 - Formatting is limited to Apex documents.
 
