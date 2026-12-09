@@ -1,143 +1,59 @@
 import * as vscode from 'vscode';
 
-export function activate(context: vscode.ExtensionContext) {
-  const disposable = vscode.commands.registerCommand('apexF.formatDocument', () => {
+import { formatApexCode } from './formatter';
+
+const apexSelector: vscode.DocumentSelector = [
+  { language: 'apex', scheme: 'file' },
+  { language: 'apex', scheme: 'untitled' },
+];
+
+function fullDocumentRange(document: vscode.TextDocument): vscode.Range {
+  return new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length));
+}
+
+export function activate(context: vscode.ExtensionContext): void {
+  const formatter = vscode.languages.registerDocumentFormattingEditProvider(apexSelector, {
+    provideDocumentFormattingEdits(document) {
+      const source = document.getText();
+      const formatted = formatApexCode(source);
+
+      return source === formatted
+        ? []
+        : [vscode.TextEdit.replace(fullDocumentRange(document), formatted)];
+    },
+  });
+
+  const command = vscode.commands.registerCommand('apexF.formatDocument', async () => {
     const editor = vscode.window.activeTextEditor;
     if (!editor) {
-      vscode.window.showInformationMessage('No active editor!');
+      await vscode.window.showInformationMessage('Apex F: no active editor.');
       return;
     }
 
-    const document = editor.document;
-    const text = document.getText();
-    const formatted = formatApexCode(text);
+    if (editor.document.languageId !== 'apex') {
+      await vscode.window.showWarningMessage('Apex F only formats Apex documents.');
+      return;
+    }
 
-    const fullRange = new vscode.Range(
-      document.positionAt(0),
-      document.positionAt(text.length)
-    );
+    const source = editor.document.getText();
+    const formatted = formatApexCode(source);
+    if (source === formatted) {
+      await vscode.window.showInformationMessage('Apex F: already formatted.');
+      return;
+    }
 
-    editor.edit(editBuilder => {
-      editBuilder.replace(fullRange, formatted);
+    const applied = await editor.edit(editBuilder => {
+      editBuilder.replace(fullDocumentRange(editor.document), formatted);
     });
 
-    vscode.window.showInformationMessage('🫡 Formatted with apex F!');
+    if (applied) {
+      await vscode.window.showInformationMessage('🫡 Formatted with Apex F!');
+    } else {
+      await vscode.window.showErrorMessage('Apex F could not apply the formatting edit.');
+    }
   });
 
-  context.subscriptions.push(disposable);
+  context.subscriptions.push(formatter, command);
 }
 
-function formatApexCode(code: string): string {
-  // Sort imports alphabetically
-  code = code.replace(/(^import .*?;[\r\n]+)/gm, '').trimStart();
-  const importLines = Array.from(code.matchAll(/^import .*?;$/gm), m => m[0]).sort();
-  const importsBlock = importLines.length ? importLines.join('\n') + '\n\n' : '';
-
-  // Extract single-line string literals that start and end with ' and end in semicolon
-  const stringLiterals: string[] = [];
-  code = code.replace(/'[^'\n]*?';/g, (match) => {
-    const id = `___STR_LIT_${stringLiterals.length}___`;
-    stringLiterals.push(match);
-    return `${id}`;
-  });
-
-  let body = code
-    // Normalize spacing and block openings
-    .replace(/(if|else if|else|for|while|do|try|catch|finally)\s*\(/g, '$1 (')
-    .replace(/\)\s*\{/g, ') {')
-
-    // Ensure catch/finally start on a new line
-    .replace(/\}\s*(catch|finally)/g, '}\n$1')
-
-    // Split nested if statements onto new lines
-    .replace(/(if\s*\([^\)]*\))\s*(if\s*\([^\)]*\))/g, '$1 {\n  $2')
-
-    // Split inline while/do/for statements
-    .replace(/(while|for|do)\s*\((.*?)\)\s*\{([^{}\n]*)\}/g, (_, kw, cond, stmt) => {
-      return `${kw} (${cond}) {\n  ${stmt.trim()}\n}`;
-    })
-
-    .replace(/else\s*\{/g, 'else {')
-    // Expand single-line blocks to multi-line
-    .replace(/(if|else if|for|while|do|try|catch|finally)\s*\((.*?)\)\s*\{([^{}\n]*)\}/g, (_, kw, cond, stmt) => {
-      return `${kw} (${cond}) {\n  ${stmt.trim()}\n}`;
-    })
-    // Expand single-line do-while block
-    .replace(/do\s*\{([^{}\n]*)\}\s*while\s*\((.*?)\);/g, (_, body, cond) => {
-      return `do {\n  ${body.trim()}\n} while (${cond});`;
-    })
-    // Ensure newlines between methods
-    .replace(/\}\s*(public|private|protected)/g, '}\n\n$1')
-    // Normalize space before {
-    .replace(/([^\s])\s*\{/g, '$1 {')
-    // Always newline after {
-    .replace(/\{\s*(?![\r\n])/g, '{\n')
-    // Always newline before }
-    .replace(/([^\n])\}/g, '$1\n}')
-    // Always newline after } unless followed by semicolon
-    .replace(/\}(?![\r\n;])/g, '}\n')
-    // Format new Class(...) initializations with nested indentation
-    .replace(/new\s+\w+\s*\(([\s\S]*?)\)\s*;/g, match => {
-      const classMatch = match.match(/new\s+(\w+)\s*\(/);
-      const className = classMatch ? classMatch[1] : '';
-      const argsMatch = match.match(/\(([\s\S]*?)\)/);
-      if (!argsMatch) return match;
-
-      const lines = argsMatch[1]
-        .split(',')
-        .map((line: string) => line.trim())
-        .filter((line: string) => line.length > 0);
-
-      if (lines.length === 0) return match;
-
-      const maxFieldLength = Math.max(...lines.map(line => line.split('=')[0].trim().length));
-      const formattedLines = lines.map((line: string) => {
-        const [key, value] = line.split('=').map(s => s.trim());
-        return `    ${key.padEnd(maxFieldLength)} = ${value}`;
-      });
-
-      return `new ${className}(\n${formattedLines.join(',\n')}\n  );`;
-    })
-    // Add newline after ; except in for(...) or after };
-    .replace(/;(?![\r\n])(?<!\}\s*;)(?![^()]*\))/g, ';\n')
-    // Trim trailing whitespace
-    .replace(/ +$/gm, '')
-    // Collapse multiple blank lines
-    .replace(/\n{3,}/g, '\n\n')
-    // Add newline after ),
-    .replace(/\),\s*/g, '),\n')
-    .replace(/(@\w+(?:\([^\)]*\))?)\s*(?=\w)/g, '$1\n')
-    .replace(/\};(?![\r\n])/g, '};\n')
-    .replace(/new\s+List<(\w+)>\s*\{([^}]+)\}/g, (_, type, listItems) => {
-      const items = listItems.split(',').map((item: string) => item.trim()).filter(Boolean);
-      const formatted = items.map((item: string) => `  ${item}`).join(',\n');
-      return `new List<${type}> {\n${formatted}\n}`;
-    })
-    // Fix spacing around : except in http/https
-    .replace(/(?<!https?):\s*/g, ' : ')
-    // Normalize spacing around =
-    .replace(/\s*=\s*/g, ' = ')
-    // Normalize spacing around + (ignore ++/-- or inside for)
-    .replace(/(?<!\+)\s*\+\s*(?!\+)(?![^()]*\))/g, ' + ')
-    // Auto-indent based on nesting level
-    .split('\n')
-    .reduce<{ lines: string[]; level: number }>((acc, line) => {
-      const trimmed = line.trim();
-      if (trimmed === '') {
-        acc.lines.push('');
-        return acc;
-      }
-      if (trimmed.endsWith('}') || trimmed === '}') acc.level--;
-      acc.lines.push('  '.repeat(acc.level) + trimmed);
-      if (trimmed.endsWith('{')) acc.level++;
-      return acc;
-    }, { lines: [], level: 0 }).lines.join('\n');
-
-  // Restore original string literals
-  stringLiterals.forEach((str, i) => {
-    body = body.replace(`___STR_LIT_${i}___`, str);
-  });
-  return importsBlock + body;
-}
-
-export function deactivate() {}
+export function deactivate(): void {}

@@ -6,11 +6,11 @@
 
 ## ✨ Features
 
-- 🔨 Format Apex code instantly with `Cmd+Option+F` / `Ctrl+Alt+F`
+- 🔨 Format Apex code with the standard **Format Document** action or `Cmd+Option+F` / `Ctrl+Alt+F`
 - 🎯 Auto-indents based on nesting level
 - 🧠 Smart block expansion (`if (...) { ... }` → multiline)
 - 🎯 Consistent whitespace around `=`, `+`, `:` (with context-aware exceptions)
-- 🧩 Preserves string literals and Salesforce-style JSON blobs
+- 🧩 Preserves string literals and comments while formatting surrounding code
 - 💡 Special formatting for:
   - `if / else if / else`
   - `try / catch / finally`
@@ -25,7 +25,7 @@
 ## 🚀 Usage
 
 1. Open any `.cls` file (or Apex content).
-2. Press your shortcut:
+2. Run **Format Document** from the Command Palette, or press the shortcut:
    - `Cmd + Option + F` (Mac)
    - `Ctrl + Alt + F` (Windows/Linux)
 3. Done. Your code is clean, honored, and respected.
@@ -40,21 +40,22 @@ _coming soon_ – animated formatting preview
 
 ## ⚙️ Requirements
 
-- VS Code 1.85+
+- VS Code 1.100+
 - Salesforce Apex language support (usually comes with Salesforce Extension Pack)
 
 ---
 
 ## 🧪 Extension Settings
 
-_No additional settings needed — works out of the box._
+No additional settings are required. To format automatically on save, select Apex F as
+the formatter for Apex and enable `editor.formatOnSave` in VS Code.
 
 ---
 
 ## 🚧 Known Issues
 
-- Complex multi-line string blocks (`'''`) are not formatted — and are preserved as-is.
-- Some deeply nested constructs may be formatted conservatively.
+- Apex F is intentionally conservative around SOQL bind expressions and generic types.
+- Very complex or incomplete Apex syntax may require a second look after formatting.
 
 ---
 

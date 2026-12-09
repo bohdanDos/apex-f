@@ -4,6 +4,18 @@ All notable changes to the "apex-f" extension will be documented in this file.
 
 Check [Keep a Changelog](http://keepachangelog.com/) for recommendations on how to structure this file.
 
+## [Unreleased]
+
+### Added
+- Standard VS Code document-formatting provider, including Format on Save support.
+- Unit coverage for nested blocks, imports, strings, comments, loops, annotations, and idempotency.
+
+### Fixed
+- Imports are preserved instead of being removed during formatting.
+- Strings and comments are tokenized before whitespace and brace formatting.
+- The success notification now appears only after an edit has been applied.
+- Formatting is limited to Apex documents.
+
 ## [0.1.0] - 2025-05-26
 ### Added
 - Initial release of Apex F — a lightweight Apex code formatter for VS Code.
