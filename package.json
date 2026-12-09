@@ -19,31 +19,34 @@
   "categories": [
     "Formatters"
   ],
-  "activationEvents": [],
-  "main": "./out/extension.js",
-"contributes": {
-  "commands": [
-    {
-      "command": "apexF.formatDocument",
-      "title": "Format Apex Document"
-    }
+  "activationEvents": [
+    "onLanguage:apex"
   ],
-  "keybindings": [
-    {
-      "command": "apexF.formatDocument",
-      "key": "ctrl+alt+f",
-      "mac": "cmd+alt+f",
-      "when": "editorTextFocus && editorLangId == apex"
-    }
-  ]
-},
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "apexF.formatDocument",
+        "title": "Format Apex Document"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "apexF.formatDocument",
+        "key": "ctrl+alt+f",
+        "mac": "cmd+alt+f",
+        "when": "editorTextFocus && editorLangId == apex"
+      }
+    ]
+  },
   "scripts": {
     "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "pretest": "npm run compile && npm run lint",
     "lint": "eslint src",
-    "test": "vscode-test"
+    "test": "node --test out/test/formatter.test.js",
+    "test:integration": "vscode-test"
   },
   "devDependencies": {
     "@types/vscode": "^1.100.0",
