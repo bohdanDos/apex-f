@@ -41,13 +41,13 @@ const formatter_1 = require("../formatter");
         const source = "public class Demo{public static void run(){if(a==b){System.debug('yes');}else{System.debug('no');}}}";
         const expected = [
             'public class Demo {',
-            '  public static void run() {',
-            '    if (a == b) {',
-            "      System.debug('yes');",
-            '    } else {',
-            "      System.debug('no');",
+            '    public static void run() {',
+            '        if (a == b) {',
+            "            System.debug('yes');",
+            '        } else {',
+            "            System.debug('no');",
+            '        }',
             '    }',
-            '  }',
             '}',
             '',
         ].join('\n');
@@ -78,6 +78,30 @@ const formatter_1 = require("../formatter");
     (0, node_test_1.it)('keeps SOQL bind expressions intact', () => {
         const formatted = (0, formatter_1.formatApexCode)('List<Account> find(String name){return [SELECT Id FROM Account WHERE Name=:name];}');
         assert.match(formatted, /return \[SELECT Id FROM Account WHERE Name = :name\];/);
+    });
+    (0, node_test_1.it)('preserves multiline SOQL layout and separates class methods', () => {
+        const source = [
+            'public class Demo {',
+            'private static Map<Id, Opportunity> load(Set<Id> contactIds) {',
+            'Map<Id, Opportunity> result = new Map<Id, Opportunity>();',
+            'for (Opportunity opp : [',
+            'SELECT Id, ContactId, CreatedDate',
+            'FROM Opportunity',
+            'WHERE ContactId IN :contactIds',
+            'ORDER BY ContactId, CreatedDate DESC',
+            ']) {',
+            'result.put(opp.ContactId, opp);',
+            '}',
+            'return result;',
+            '}',
+            'private static Set<Id> next(Set<Id> ids) {',
+            'return ids;',
+            '}',
+            '}',
+        ].join('\n');
+        const formatted = (0, formatter_1.formatApexCode)(source);
+        assert.match(formatted, /        for \(Opportunity opp : \[\n            SELECT Id, ContactId, CreatedDate\n            FROM Opportunity\n            WHERE ContactId IN :contactIds\n            ORDER BY ContactId, CreatedDate DESC\n        \]\) \{/);
+        assert.match(formatted, /    }\n\n    private static Set<Id> next/);
     });
     (0, node_test_1.it)('is idempotent', () => {
         const once = (0, formatter_1.formatApexCode)('public class Demo{static void run(){List<Integer> values=new List<Integer>{1,2};}}');

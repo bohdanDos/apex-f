@@ -3,6 +3,7 @@ type TokenKind = 'word' | 'string' | 'lineComment' | 'blockComment' | 'symbol' |
 interface Token {
   kind: TokenKind;
   text: string;
+  lineBreaksBefore: number;
 }
 
 const CONTROL_KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'with', 'when']);
@@ -35,11 +36,20 @@ function sortImportGroups(source: string): string {
 function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
   let index = 0;
+  let pendingLineBreaks = 0;
+
+  const pushToken = (kind: TokenKind, text: string): void => {
+    tokens.push({ kind, text, lineBreaksBefore: pendingLineBreaks });
+    pendingLineBreaks = 0;
+  };
 
   while (index < source.length) {
     const character = source[index];
 
     if (/\s/.test(character)) {
+      if (character === '\n') {
+        pendingLineBreaks += 1;
+      }
       index += 1;
       continue;
     }
@@ -58,7 +68,7 @@ function tokenize(source: string): Token[] {
         }
         index += 1;
       }
-      tokens.push({ kind: 'string', text: source.slice(start, index) });
+      pushToken('string', source.slice(start, index));
       continue;
     }
 
@@ -66,7 +76,7 @@ function tokenize(source: string): Token[] {
       const start = index;
       const newline = source.indexOf('\n', index);
       index = newline === -1 ? source.length : newline;
-      tokens.push({ kind: 'lineComment', text: source.slice(start, index).trimEnd() });
+      pushToken('lineComment', source.slice(start, index).trimEnd());
       continue;
     }
 
@@ -74,7 +84,7 @@ function tokenize(source: string): Token[] {
       const start = index;
       const closing = source.indexOf('*/', index + 2);
       index = closing === -1 ? source.length : closing + 2;
-      tokens.push({ kind: 'blockComment', text: source.slice(start, index) });
+      pushToken('blockComment', source.slice(start, index));
       continue;
     }
 
@@ -84,27 +94,24 @@ function tokenize(source: string): Token[] {
       while (index < source.length && /[A-Za-z0-9_$]/.test(source[index])) {
         index += 1;
       }
-      tokens.push({ kind: 'word', text: source.slice(start, index) });
+      pushToken('word', source.slice(start, index));
       continue;
     }
 
     const threeCharacters = source.slice(index, index + 3);
     const twoCharacters = source.slice(index, index + 2);
     if (['===', '!==', '>>>', '<<=', '>>='].includes(threeCharacters)) {
-      tokens.push({ kind: 'operator', text: threeCharacters });
+      pushToken('operator', threeCharacters);
       index += 3;
       continue;
     }
     if (['==', '!=', '<=', '>=', '=>', '++', '--', '+=', '-=', '*=', '/=', '&&', '||', '?.', '<<', '>>'].includes(twoCharacters)) {
-      tokens.push({ kind: 'operator', text: twoCharacters });
+      pushToken('operator', twoCharacters);
       index += 2;
       continue;
     }
 
-    tokens.push({
-      kind: '{}()[];,.:?'.includes(character) ? 'symbol' : 'operator',
-      text: character,
-    });
+    pushToken('{}()[];,.:?'.includes(character) ? 'symbol' : 'operator', character);
     index += 1;
   }
 
@@ -151,14 +158,22 @@ function formatTokens(tokens: Token[]): string {
   let line = '';
   let indent = 0;
   let parenthesisDepth = 0;
+  let multilineBracketDepth = 0;
+  const bracketModes: boolean[] = [];
   let previous: Token | undefined;
 
   const flush = (): void => {
     const content = line.trimEnd();
     if (content.trim()) {
-      lines.push(`${'  '.repeat(indent)}${content.trimStart()}`);
+      lines.push(`${'    '.repeat(indent)}${content.trimStart()}`);
     }
     line = '';
+  };
+
+  const addBlankLine = (): void => {
+    if (lines.length > 0 && lines[lines.length - 1] !== '') {
+      lines.push('');
+    }
   };
 
   const append = (text: string, spaceBefore = false): void => {
@@ -171,6 +186,10 @@ function formatTokens(tokens: Token[]): string {
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index];
     const next = tokens[index + 1];
+
+    if (token.lineBreaksBefore > 0 && multilineBracketDepth > 0 && line.trim()) {
+      flush();
+    }
 
     if (token.kind === 'lineComment') {
       append(token.text, Boolean(line));
@@ -206,8 +225,13 @@ function formatTokens(tokens: Token[]): string {
       }
       indent = Math.max(0, indent - 1);
       append('}');
-      if (!(next?.text === ';' || (next?.kind === 'word' && CONTINUATION_KEYWORDS.has(next.text.toLowerCase())))) {
+      const continuesBlock = next?.text === ';'
+        || (next?.kind === 'word' && CONTINUATION_KEYWORDS.has(next.text.toLowerCase()));
+      if (!continuesBlock) {
         flush();
+        if (indent === 1 && next && next.text !== '}') {
+          addBlankLine();
+        }
       }
       previous = token;
       continue;
@@ -216,6 +240,33 @@ function formatTokens(tokens: Token[]): string {
     if (token.text === '(') {
       append('(', needsSpace(previous, token));
       parenthesisDepth += 1;
+      previous = token;
+      continue;
+    }
+
+    if (token.text === '[') {
+      append('[', needsSpace(previous, token));
+      const multiline = Boolean(next?.lineBreaksBefore);
+      bracketModes.push(multiline);
+      if (multiline) {
+        flush();
+        indent += 1;
+        multilineBracketDepth += 1;
+      }
+      previous = token;
+      continue;
+    }
+
+    if (token.text === ']') {
+      const multiline = bracketModes.pop() ?? false;
+      if (multiline) {
+        if (line.trim()) {
+          flush();
+        }
+        indent = Math.max(0, indent - 1);
+        multilineBracketDepth = Math.max(0, multilineBracketDepth - 1);
+      }
+      append(']');
       previous = token;
       continue;
     }
@@ -246,6 +297,15 @@ function formatTokens(tokens: Token[]): string {
     if (token.text === ',') {
       append(',');
       append(' ');
+      previous = token;
+      continue;
+    }
+
+    if (token.text === ':') {
+      append(':', true);
+      if (bracketModes.length === 0) {
+        append(' ');
+      }
       previous = token;
       continue;
     }

@@ -7,7 +7,8 @@
 ## ✨ Features
 
 - 🔨 Format Apex code with the standard **Format Document** action or `Cmd+Option+F` / `Ctrl+Alt+F`
-- 🎯 Auto-indents based on nesting level
+- 🎯 Auto-indents with four spaces per nesting level
+- 🔎 Preserves readable multiline SOQL query layouts
 - 🧠 Smart block expansion (`if (...) { ... }` → multiline)
 - 🎯 Consistent whitespace around `=`, `+`, `:` (with context-aware exceptions)
 - 🧩 Preserves string literals and comments while formatting surrounding code
